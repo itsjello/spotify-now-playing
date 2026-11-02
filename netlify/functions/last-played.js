@@ -1,83 +1,70 @@
-exports.handler = async function () {
-    const clientId = process.env.SPOTIFY_CLIENT_ID
-    const clientSecret = process.env.SPOTIFY_CLIENT_SECRET
-    const refreshToken = process.env.SPOTIFY_REFRESH_TOKEN
+const corsHeaders = {
+    "Access-Control-Allow-Origin": "https://sanjana-shah.github.io",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET, OPTIONS"
+};
 
-    if (!clientId || !clientSecret || !refreshToken) {
+exports.handler = async function (event) {
+    if (event.httpMethod === "OPTIONS") {
+        return {
+            statusCode: 204,
+            headers: corsHeaders,
+            body: ""
+        };
+    }
+
+    const lastfmKey = process.env.LASTFM_API_KEY;
+    const lastfmUser = process.env.LASTFM_USER;
+
+    if (!lastfmKey || !lastfmUser) {
         return {
             statusCode: 500,
             headers: {
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                ...corsHeaders
             },
-            body: JSON.stringify({ok: false, message: "Missing Spotify credentials" })
+            body: JSON.stringify({ok: false, message: "Missing Last.fm credentials" })
         }
     }
 
-    const accessToken = await getAccessToken({ clientId, clientSecret, refreshToken });
 
     const recentlyPlayed = await fetch(
-        "https://api.spotify.com/v1/me/player/recently-played?limit=1",
-        {
-            headers: {
-                Authorization: `Bearer ${accessToken}`
-            }
-        }
+        `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`
     );
 
     if (!recentlyPlayed.ok) {
+        const errorMessage = await recentlyPlayed.text();
+        console.error("Last.fm error:", errorMessage);
         return jsonResponse(recentlyPlayed.status, {
-            "error": "Spotify recently played request failed"
+            "error": "Last.fm request failed"
         });
     }
 
     const data = await recentlyPlayed.json();
-    const item = data.items?.[0]
-    if (!item) {
+    const track = data.recenttracks?.track?.[0]
+    console.log("Data:", data.recenttracks);
+    if (!track) {
         return jsonResponse(200, {
             playing: false,
             message: "No recently played tracks found"
         });
     }
 
-    const track = item.track;
+    console.log("Track:", track);
+    const isPlaying = track["@attr"]?.nowplaying === "true";
+    console.log("Is playing:", isPlaying);
     return jsonResponse(200, {
-        playing: true,
+        playing: isPlaying,
         track: {
             name: track.name,
-            artist: track.artists.map(
-                (artist) => artist.name).join(", "),
-            album: track.album.name,
-            image: track.album.images?.[0]?.url || null,
-            url: track.external_urls.spotify,
-            played_at: item.played_at,
+            artist: track.artist["#text"],
+            album: track.album["#text"],
+            image: track.image.find(image => image.size === "small")?.["#text"],
+            url: track.url
         }
     });
 }
 
-
-async function getAccessToken({ clientId, clientSecret, refreshToken }) {
-    const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
-    const response = await fetch(
-        "https://accounts.spotify.com/api/token",
-        {
-            method: "POST",
-            headers: {
-                Authorization: `Basic ${credentials}`,
-                "Content-Type": "application/x-www-form-urlencoded"
-            },
-            body: new URLSearchParams({
-                grant_type: "refresh_token",
-                refresh_token: refreshToken
-            })
-        });
-
-    if (!response.ok) {
-        throw new Error(`Failed to get access token: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return data.access_token;
-}
 
 
 function jsonResponse(statusCode, body) {
@@ -85,7 +72,7 @@ function jsonResponse(statusCode, body) {
         statusCode,
         headers: {
             "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*"
+            ...corsHeaders
         },
         body: JSON.stringify(body)
     }
