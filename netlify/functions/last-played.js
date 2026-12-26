@@ -1,5 +1,5 @@
 const corsHeaders = {
-    "Access-Control-Allow-Origin": "https://sanjana-shah.github.io",
+    "Access-Control-Allow-Origin": "https://itsjello.github.io",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Methods": "GET, OPTIONS"
 };
