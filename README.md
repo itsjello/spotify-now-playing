@@ -63,6 +63,15 @@ The widget on `itsjello.github.io` ([`music.js`](https://itsjello.github.io/asse
 
 The preview check calls the function directly. The widget itself has not been run against this branch.
 
+To repeat the check, open `https://itsjello.github.io`, open the browser console and run:
+
+```js
+fetch("https://deploy-preview-1--spotify-last-played.netlify.app/.netlify/functions/last-played")
+  .then(async (r) => console.log(r.status, await r.json()));
+```
+
+Expect `200` and an object with `playing`, `stale` and `fetchedAt`. `track` is present only when there is a recently played track; otherwise there is a `message`. It has to run on that site, because CORS blocks the response on any other origin.
+
 ## Tests
 
 ```bash
