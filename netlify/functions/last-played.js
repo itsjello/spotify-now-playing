@@ -34,7 +34,7 @@ async function fetchLatest(lastfmKey, lastfmUser) {
     let body;
     try {
         recentlyPlayed = await fetch(
-            `${process.env.LASTFM_API_URL || LASTFM_API_URL}?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`,
+            `${process.env.LASTFM_API_URL || LASTFM_API_URL}?method=user.getrecenttracks&user=${encodeURIComponent(lastfmUser)}&api_key=${encodeURIComponent(lastfmKey)}&format=json&limit=1`,
             { signal: AbortSignal.timeout(TIMEOUT_MS) }
         );
         body = await recentlyPlayed.text();

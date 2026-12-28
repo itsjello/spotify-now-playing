@@ -72,6 +72,18 @@ test("does not call Last.fm again straight after a failure", async () => {
     assert.strictEqual(lastfm.calls, 1);
 });
 
+test("encodes the username in the request", async (t) => {
+    const original = process.env.LASTFM_USER;
+    process.env.LASTFM_USER = "a&limit=50#+";
+    t.after(() => { process.env.LASTFM_USER = original; });
+    const fetched = t.mock.method(globalThis, "fetch");
+
+    await get();
+    const url = new URL(fetched.mock.calls[0].arguments[0]);
+    assert.strictEqual(url.searchParams.get("user"), "a&limit=50#+");
+    assert.strictEqual(url.searchParams.get("limit"), "1");
+});
+
 test("recovers once Last.fm is back", async (t) => {
     lastfm.drop();
     assert.strictEqual((await get()).statusCode, 502);
