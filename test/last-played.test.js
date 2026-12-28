@@ -1,4 +1,4 @@
-const { test, beforeEach, afterEach } = require("node:test");
+const { test, before, beforeEach, after } = require("node:test");
 const assert = require("node:assert");
 
 process.env.LASTFM_API_KEY = "dummy";
@@ -7,17 +7,19 @@ process.env.LASTFM_USER = "test";
 const { handler } = require("../netlify/functions/last-played");
 
 const cache = require("../netlify/lib/cache");
+const { fakeLastfm } = require("../test-support/fake-lastfm");
 
 const emptyStore = () => ({ get: async () => null, setJSON: async () => {} });
-beforeEach(() => cache.reset(emptyStore));
-
-const realFetch = global.fetch;
-afterEach(() => {
-    global.fetch = realFetch;
+const lastfm = fakeLastfm();
+before(() => lastfm.start());
+after(() => lastfm.stop());
+beforeEach(() => {
+    lastfm.reset();
+    cache.reset(emptyStore);
 });
 
 test("returns 502 on fetch failure", async () => {
-    global.fetch = async () => { throw new TypeError("fetch failed"); };
+    lastfm.drop();
     const response = await handler({ httpMethod: "GET" });
     assert.strictEqual(response.statusCode, 502);
     assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
@@ -25,7 +27,7 @@ test("returns 502 on fetch failure", async () => {
 });
 
 test("returns 504 on timeout", async () => {
-    global.fetch = async () => { throw new DOMException("timed out", "TimeoutError"); };
+    lastfm.hang();
     const response = await handler({ httpMethod: "GET" });
     assert.strictEqual(response.statusCode, 504);
     assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
@@ -33,12 +35,7 @@ test("returns 504 on timeout", async () => {
 });
 
 test("returns 504 when reading the body times out", async () => {
-    global.fetch = async () => ({
-        ok: true,
-        status: 200,
-        text: async () => { throw new DOMException("timed out", "TimeoutError"); },
-        json: async () => { throw new DOMException("timed out", "TimeoutError"); }
-    });
+    lastfm.stallBody();
     const response = await handler({ httpMethod: "GET" });
     assert.strictEqual(response.statusCode, 504);
     assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
@@ -46,11 +43,7 @@ test("returns 504 when reading the body times out", async () => {
 });
 
 test("returns 502 when the body is not valid JSON", async () => {
-    global.fetch = async () => ({
-        ok: true,
-        status: 200,
-        text: async () => "<html>Oops</html>"
-    });
+    lastfm.reply(200, "<html>Oops</html>");
     const response = await handler({ httpMethod: "GET" });
     assert.strictEqual(response.statusCode, 502);
     assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
@@ -64,7 +57,7 @@ const rateLimits = [
 
 for (const [name, status, body] of rateLimits) {
     test(`returns 503 on ${name}`, async () => {
-        global.fetch = async () => new Response(body, { status });
+        lastfm.reply(status, body);
         const response = await handler({ httpMethod: "GET" });
         assert.strictEqual(response.statusCode, 503);
         assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
@@ -84,7 +77,7 @@ const retryAfterCases = [
 for (const [name, header, expected] of retryAfterCases) {
     test(`sends Retry-After ${expected} when Last.fm's value ${name}`, async () => {
         const headers = header === undefined ? {} : { "Retry-After": header };
-        global.fetch = async () => new Response("", { status: 429, headers });
+        lastfm.reply(429, "", headers);
         const response = await handler({httpMethod: "GET"});
         assert.strictEqual(response.headers["Retry-After"], expected);
         assert.strictEqual(response.headers["Access-Control-Expose-Headers"], "Retry-After");
@@ -98,7 +91,7 @@ const otherErrors = [
 
 for (const [name, status, body] of otherErrors) {
     test(`returns 502 on ${name}`, async () => {
-        global.fetch = async () => new Response(body, { status });
+        lastfm.reply(status, body);
         const response = await handler({httpMethod: "GET"});
         assert.strictEqual(response.statusCode, 502);
         assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
@@ -114,8 +107,8 @@ const fullTrack = {
     url: "https://example.com/song",
 };
 
-function fakeLastfm(data) {
-    global.fetch = async () => new Response(JSON.stringify(data), { status: 200 });
+function replyWith(data) {
+    lastfm.reply(200, JSON.stringify(data));
 }
 
 const invalidStructures = [
@@ -129,7 +122,7 @@ const invalidStructures = [
 
 for (const [name, data] of invalidStructures) {
     test(`returns 502 when ${name}`, async () => {
-        fakeLastfm(data);
+        replyWith(data);
         const response = await handler({httpMethod: "GET"});
         assert.strictEqual(response.statusCode, 502);
         assert.deepStrictEqual(JSON.parse(response.body), { error: "Invalid response from Last.fm" });
@@ -137,14 +130,14 @@ for (const [name, data] of invalidStructures) {
 }
 
 test("returns 200 with no track for an empty history", async () => {
-    fakeLastfm({ recenttracks: { track: [] } });
+    replyWith({ recenttracks: { track: [] } });
     const response = await handler({httpMethod: "GET"});
     assert.strictEqual(response.statusCode, 200);
     assert.strictEqual(JSON.parse(response.body).playing, false);
 });
 
 test("accepts a lone track sent as an object", async () => {
-    fakeLastfm({ recenttracks: { track: fullTrack } });
+    replyWith({ recenttracks: { track: fullTrack } });
     const response = await handler({httpMethod: "GET"});
     assert.strictEqual(response.statusCode, 200);
     assert.strictEqual(JSON.parse(response.body).track?.name, "Song");
@@ -158,7 +151,7 @@ const missingOptional = [
 
 for (const [name, fields] of missingOptional) {
     test(`returns empty strings when optional fields ${name}`, async () => {
-        fakeLastfm({ recenttracks: { track: [{ ...fullTrack, ...fields }] } });
+        replyWith({ recenttracks: { track: [{ ...fullTrack, ...fields }] } });
         const response = await handler({httpMethod: "GET"});
         assert.strictEqual(response.statusCode, 200);
         assert.deepStrictEqual(JSON.parse(response.body).track, {
@@ -182,8 +175,47 @@ for (const [name, status, body] of logCases) {
         for (const method of ["log", "error"]) {
             t.mock.method(console, method, (...args) => logged.push(JSON.stringify(args)));
         }
-        global.fetch = async () => new Response(body, { status });
+        lastfm.reply(status, body);
         await handler({httpMethod: "GET"});
         assert.doesNotMatch(logged.join("\n"), /SECRET/);
+    });
+}
+
+for (const variable of ["LASTFM_API_KEY", "LASTFM_USER"]) {
+    test(`returns 500 without calling Last.fm when ${variable} is missing`, async (t) => {
+        const original = process.env[variable];
+        delete process.env[variable];
+        t.after(() => { process.env[variable] = original; });
+
+        const response = await handler({ httpMethod: "GET" });
+        assert.strictEqual(response.statusCode, 500);
+        assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
+        assert.deepStrictEqual(JSON.parse(response.body), { ok: false, message: "Missing Last.fm credentials" });
+        assert.strictEqual(lastfm.calls, 0);
+    });
+}
+
+const failedRequests = [
+    ["the connection drops", () => lastfm.drop()],
+    ["the request times out", () => lastfm.hang()],
+    ["Last.fm echoes the key in an error", () => lastfm.reply(403, '{"error":10,"message":"bad key SECRET_KEY"}')],
+    ["an error page echoes the key", () => lastfm.reply(500, "<html>api_key=SECRET_KEY</html>")],
+];
+
+for (const [name, fail] of failedRequests) {
+    test(`does not log or return the API key when ${name}`, async (t) => {
+        const original = process.env.LASTFM_API_KEY;
+        process.env.LASTFM_API_KEY = "SECRET_KEY";
+        t.after(() => { process.env.LASTFM_API_KEY = original; });
+        const logged = [];
+        for (const method of ["log", "error"]) {
+            t.mock.method(console, method, (...args) => logged.push(args.map(String).join(" ")));
+        }
+        fail();
+
+        const response = await handler({ httpMethod: "GET" });
+        assert.ok(logged.length > 0, "the failure should be logged");
+        assert.doesNotMatch(logged.join("\n"), /SECRET_KEY/);
+        assert.doesNotMatch(response.body, /SECRET_KEY/);
     });
 }

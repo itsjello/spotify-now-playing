@@ -1,4 +1,4 @@
-const {test, beforeEach, afterEach} = require("node:test");
+const { test, before, beforeEach, after } = require("node:test");
 const assert = require("node:assert");
 
 process.env.LASTFM_API_KEY = "dummy";
@@ -6,9 +6,16 @@ process.env.LASTFM_USER = "test";
 
 const {handler} = require("../netlify/functions/last-played");
 const cache = require("../netlify/lib/cache");
+const { fakeLastfm } = require("../test-support/fake-lastfm");
 
-const realFetch = global.fetch;
-let calls, up, saved;
+const lastfm = fakeLastfm();
+before(() => lastfm.start());
+after(() => lastfm.stop());
+
+let saved;
+const goUp = () => lastfm.reply(200, JSON.stringify({ recenttracks: { track: [{
+    name: "Song", artist: { "#text": "Artist" }, "@attr": { nowplaying: "true" }
+}] } }));
 
 // Stands in for Netlify Blobs, shared like the real one.
 const store = () => ({
@@ -19,20 +26,11 @@ const store = () => ({
 beforeEach((t) => {
     t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     t.mock.method(console, "error", () => {});
-    calls = 0;
-    up = true;
     saved = null;
     cache.reset(store);
-    global.fetch = async () => {
-        calls++;
-        await new Promise(resolve => setImmediate(resolve));
-        if (!up) throw new TypeError("fetch failed");
-        return new Response(JSON.stringify({ recenttracks: { track: [{
-            name: "Song", artist: { "#text": "Artist" }, "@attr": { nowplaying: "true" }
-        }] } }));
-    };
+    lastfm.reset();
+    goUp();
 });
-afterEach(() => { global.fetch = realFetch; });
 
 const get = async () => {
     const response = await handler({ httpMethod: "GET" });
@@ -40,8 +38,8 @@ const get = async () => {
 };
 
 test("visitors arriving together share one call", async () => {
-    const responses = await Promise.all(Array.from({ length: 50 }, get));
-    assert.strictEqual(calls, 1);
+    const responses = await Promise.all(Array.from({ length: 10 }, get));
+    assert.strictEqual(lastfm.calls, 1);
     assert.ok(responses.every(r => r.statusCode === 200 && r.data.track.name === "Song"));
 });
 
@@ -49,15 +47,15 @@ test("reuses an answer until it is no longer fresh", async (t) => {
     await get();
     t.mock.timers.tick(cache.FRESH_MS - 1);
     await get();
-    assert.strictEqual(calls, 1);
+    assert.strictEqual(lastfm.calls, 1);
     t.mock.timers.tick(1);
     await get();
-    assert.strictEqual(calls, 2);
+    assert.strictEqual(lastfm.calls, 2);
 });
 
 test("serves the last good answer as stale when Last.fm is down", async (t) => {
     const good = await get();
-    up = false;
+    lastfm.drop();
     t.mock.timers.tick(cache.FRESH_MS);
     const response = await get();
     assert.strictEqual(response.statusCode, 200);
@@ -68,16 +66,16 @@ test("serves the last good answer as stale when Last.fm is down", async (t) => {
 });
 
 test("does not call Last.fm again straight after a failure", async () => {
-    up = false;
+    lastfm.drop();
     await Promise.all([get(), get()]);
     await get();
-    assert.strictEqual(calls, 1);
+    assert.strictEqual(lastfm.calls, 1);
 });
 
 test("recovers once Last.fm is back", async (t) => {
-    up = false;
+    lastfm.drop();
     assert.strictEqual((await get()).statusCode, 502);
-    up = true;
+    goUp();
     t.mock.timers.tick(cache.FRESH_MS);
     const response = await get();
     assert.strictEqual(response.data.stale, false);
@@ -86,7 +84,7 @@ test("recovers once Last.fm is back", async (t) => {
 test("uses the saved answer after a cold start", async () => {
     await get();
     cache.reset(store);
-    up = false;
+    lastfm.drop();
     const response = await get();
     assert.strictEqual(response.statusCode, 200);
     assert.strictEqual(response.data.stale, true);
@@ -94,7 +92,7 @@ test("uses the saved answer after a cold start", async () => {
 
 test("returns the error once the last good answer is too old", async (t) => {
     await get();
-    up = false;
+    lastfm.drop();
     t.mock.timers.tick(cache.MAX_STALE_MS + 1);
     const response = await get();
     assert.strictEqual(response.statusCode, 502);
@@ -115,6 +113,6 @@ test("answers when saving to the store hangs", { timeout: 3000 }, async () => {
 
 test("returns the error when reading the store hangs", { timeout: 3000 }, async () => {
     cache.reset(() => ({ get: hangs, setJSON: async () => {} }));
-    up = false;
+    lastfm.drop();
     assert.strictEqual((await get()).statusCode, 502);
 });

@@ -6,6 +6,8 @@ const corsHeaders = {
     "Access-Control-Allow-Methods": "GET, OPTIONS"
 };
 const TIMEOUT_MS = 3000;
+// Tests override this with a local fake server.
+const LASTFM_API_URL = "https://ws.audioscrobbler.com/2.0/";
 
 exports.handler = async function (event) {
     if (event.httpMethod === "OPTIONS") {
@@ -42,7 +44,7 @@ async function fetchLatest(lastfmKey, lastfmUser) {
     let body;
     try {
         recentlyPlayed = await fetch(
-            `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`,
+            `${process.env.LASTFM_API_URL || LASTFM_API_URL}?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`,
             { signal: AbortSignal.timeout(TIMEOUT_MS) }
         );
         body = await recentlyPlayed.text();

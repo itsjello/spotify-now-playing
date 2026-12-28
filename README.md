@@ -4,19 +4,23 @@
 
 JSON responses include the current site's CORS headers.
 
-| Outcome | Response |
-| --- | --- |
-| Track found | `200` with `playing` and `track` (`name`, `artist`, `album`, `image`, `url`). |
-| Missing optional fields (album, image, URL) | `200` with empty strings for those fields. |
-| Valid empty history | `200`, `playing: false`, no track. |
-| Rate limit (HTTP `429` or Last.fm code `29`) | `503` with `Retry-After`, exposed via `Access-Control-Expose-Headers`. Values are clamped to 30–300 seconds; 60 if Last.fm provides none or an invalid value. |
-| Request or body takes over 3 seconds | `504`, generic error. |
-| Network failure | `502`, generic error. |
-| Other HTTP errors, including an invalid API key | `502`, generic error. |
-| Other error in HTTP `200` | `502`, generic error. |
-| Invalid JSON | `502`, generic error. |
-| Invalid structure, or missing track name or artist | `502`, generic error. |
-| Missing `LASTFM_API_KEY` or `LASTFM_USER` | `500`, "Missing Last.fm credentials". |
+"Original" is the function before these changes (commit `dd94205`). "Crash" means an uncaught error, so the browser got a platform error without the function's JSON or CORS headers.
+
+| Outcome | Original behavior | Current response |
+| --- | --- | --- |
+| Track found | `200` with `playing` and `track`. | Same, plus `stale` and `fetchedAt`. |
+| Missing optional fields (album, image, URL) | Missing `album` or `image` crashed; missing `url` was left out. | `200` with empty strings for those fields. |
+| Valid empty history | `200`, `playing: false`, no track. | Same, plus `stale` and `fetchedAt`. |
+| Rate limit (HTTP `429` or Last.fm code `29`) | Forwarded `429`; code `29` in a `200` said no tracks were found. | `503` with `Retry-After`, exposed via `Access-Control-Expose-Headers`. Values are clamped to 30–300 seconds; 60 if Last.fm provides none or an invalid value. |
+| Request or body hangs | No timeout; waited until it failed or the platform stopped the function. | `504` after 3 seconds, generic error. |
+| Network failure | Crash. | `502`, generic error. |
+| Other HTTP errors, including an invalid API key | Forwarded Last.fm's status, such as `403`. | `502`, generic error. |
+| Other error in HTTP `200` | Said no tracks were found. | `502`, generic error. |
+| Invalid JSON | Crash. | `502`, generic error. |
+| Invalid structure, or missing track name or artist | Missing artist or a `null` body crashed; missing name was left out; missing `recenttracks` said no tracks were found. | `502`, generic error. |
+| Missing `LASTFM_API_KEY` or `LASTFM_USER` | `500`, "Missing Last.fm credentials". | Same. |
+
+A track sent as a single object, not an array, was originally reported as no tracks found. It is now read normally.
 
 ## Caching and outages
 
@@ -38,4 +42,4 @@ JSON responses include the current site's CORS headers.
 npm test
 ```
 
-The tests replace `fetch` with fakes, so they need no network or API key.
+The tests run a local HTTP server in place of Last.fm (`test-support/fake-lastfm.js`), so the real `fetch` is exercised without internet access or an API key. `LASTFM_API_URL` points the function at that server; leave it unset in Netlify.
