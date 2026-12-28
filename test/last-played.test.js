@@ -66,3 +66,22 @@ for (const [name, status, body] of rateLimits) {
         assert.deepStrictEqual(JSON.parse(response.body), { error: "Try again later" });
     });
 }
+
+const retryAfterCases = [
+    ["is missing", undefined, "60"],
+    ["is not a number or date", "soon", "60"],
+    ["is in range", "120", "120"],
+    ["is too small", "1", "30"],
+    ["is too large", "3600", "300"],
+    ["is a date in the past", "Mon, 01 Jan 2024 00:00:00 GMT", "30"],
+];
+
+for (const [name, header, expected] of retryAfterCases) {
+    test(`sends Retry-After ${expected} when Last.fm's value ${name}`, async () => {
+        const headers = header === undefined ? {} : { "Retry-After": header };
+        global.fetch = async () => new Response("", { status: 429, headers });
+        const response = await handler({httpMethod: "GET"});
+        assert.strictEqual(response.headers["Retry-After"], expected);
+        assert.strictEqual(response.headers["Access-Control-Expose-Headers"], "Retry-After");
+    });
+}

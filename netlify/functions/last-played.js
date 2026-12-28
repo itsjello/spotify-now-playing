@@ -54,7 +54,10 @@ exports.handler = async function (event) {
     // Last.fm can report a rate limit in the body of a 200 response.
     if (recentlyPlayed.status === 429 || data?.error === 29) {
         console.error("Last.fm rate limit:", body);
-        return jsonResponse(503, { error: "Try again later" });
+        return jsonResponse(503, { error: "Try again later" }, {
+            "Retry-After": String(retryAfterSeconds(recentlyPlayed.headers.get("Retry-After"))),
+            "Access-Control-Expose-Headers": "Retry-After"
+        });
     }
 
     if (!recentlyPlayed.ok) {
@@ -95,12 +98,28 @@ exports.handler = async function (event) {
 
 
 
-function jsonResponse(statusCode, body) {
+// Retry-After is either a number of seconds or an HTTP date.
+function retryAfterSeconds(header) {
+    let seconds = NaN;
+    if (/^\d+$/.test(header ?? "")) {
+        seconds = Number(header);
+    } else if (header?.endsWith("GMT")) {
+        seconds = Math.ceil((Date.parse(header) - Date.now()) / 1000);
+    }
+
+    if (Number.isNaN(seconds)) {
+        return 60;
+    }
+    return Math.min(300, Math.max(30, seconds));
+}
+
+function jsonResponse(statusCode, body, extraHeaders = {}) {
     return {
         statusCode,
         headers: {
             "Content-Type": "application/json",
-            ...corsHeaders
+            ...corsHeaders,
+            ...extraHeaders
         },
         body: JSON.stringify(body)
     }
