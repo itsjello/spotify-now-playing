@@ -36,6 +36,33 @@ A track sent as a single object, not an array, was originally reported as no tra
 
 **Limits:** separate function instances can each call Last.fm once, so a burst does not strictly guarantee one call overall. A stale answer also hides configuration errors, such as a revoked API key, for up to 24 hours; check the logs.
 
+## Logs
+
+Successful requests log nothing from the function. Failures log only:
+
+| Failure | Logged |
+| --- | --- |
+| Network failure or timeout | Error name and code. |
+| Rate limit | HTTP status, and code `29` if present. |
+| Other Last.fm error | HTTP status and numeric error code. |
+| Invalid JSON | HTTP status. |
+| Invalid structure | A fixed reason written in the code. |
+| Blobs read or save failure | Error name. |
+
+**What was found:** the function logged raw Last.fm response bodies, and track data on successful requests. That exposed listening history, and anything a response might repeat back, including the request URL with the API key. Both were removed.
+
+The API key is part of the request URL, so the URL, error messages and response bodies are never logged. Tests check that the key stays out of the logs and responses when requests fail. Entries logged before this change are not affected by it.
+
+## Current site
+
+The widget on `itsjello.github.io` ([`music.js`](https://itsjello.github.io/assets/portfolio/music.js)) sends a plain `GET` to `https://spotify-last-played.netlify.app/.netlify/functions/last-played`.
+
+- **Production** still runs the original code, because this branch is not merged. Called with the site's origin, it returns `200` with the matching CORS header.
+- **This branch** was checked on the deploy preview by running `fetch` from the browser console on the site. The browser received a readable `200` with the track, `stale: false` and `fetchedAt`, with no CORS error.
+- **Compatibility:** the widget reads `playing` and `track`, which are unchanged in shape, and ignores the new `stale` and `fetchedAt` fields. A stale answer has `playing: false`, so the widget shows "Last played".
+
+The preview check calls the function directly. The widget itself has not been run against this branch.
+
 ## Tests
 
 ```bash
