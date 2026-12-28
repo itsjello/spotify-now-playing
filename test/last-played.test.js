@@ -1,10 +1,15 @@
-const { test, afterEach } = require("node:test");
+const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert");
 
 process.env.LASTFM_API_KEY = "dummy";
 process.env.LASTFM_USER = "test";
 
 const { handler } = require("../netlify/functions/last-played");
+
+const cache = require("../netlify/lib/cache");
+
+const emptyStore = () => ({ get: async () => null, setJSON: async () => {} });
+beforeEach(() => cache.reset(emptyStore));
 
 const realFetch = global.fetch;
 afterEach(() => {

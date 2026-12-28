@@ -1,3 +1,5 @@
+const { cached } = require("../lib/cache");
+
 const corsHeaders = {
     "Access-Control-Allow-Origin": "https://itsjello.github.io",
     "Access-Control-Allow-Headers": "Content-Type",
@@ -28,6 +30,14 @@ exports.handler = async function (event) {
         }
     }
 
+    const result = await cached(event, () => fetchLatest(lastfmKey, lastfmUser));
+    // Successful answers still need their headers and JSON encoding.
+    return typeof result.body === "string"
+        ? result
+        : jsonResponse(result.statusCode, result.body, result.headers);
+}
+
+async function fetchLatest(lastfmKey, lastfmUser) {
     let recentlyPlayed;
     let body;
     try {

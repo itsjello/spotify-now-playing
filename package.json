@@ -11,5 +11,8 @@
   "license": "ISC",
   "devDependencies": {
     "netlify-cli": "^5.3.1"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
   }
 }
