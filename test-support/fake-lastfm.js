@@ -36,7 +36,7 @@ function fakeLastfm() {
 
         // No response at all.
         hang() {
-            behavior = () => {};
+            behavior = () => { };
         },
 
         // Headers arrive, but the body never finishes.

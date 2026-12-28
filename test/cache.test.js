@@ -4,7 +4,7 @@ const assert = require("node:assert");
 process.env.LASTFM_API_KEY = "dummy";
 process.env.LASTFM_USER = "test";
 
-const {handler} = require("../netlify/functions/last-played");
+const { handler } = require("../netlify/functions/last-played");
 const cache = require("../netlify/lib/cache");
 const { fakeLastfm } = require("../test-support/fake-lastfm");
 

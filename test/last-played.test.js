@@ -9,7 +9,7 @@ const { handler } = require("../netlify/functions/last-played");
 const cache = require("../netlify/lib/cache");
 const { fakeLastfm } = require("../test-support/fake-lastfm");
 
-const emptyStore = () => ({ get: async () => null, setJSON: async () => {} });
+const emptyStore = () => ({ get: async () => null, setJSON: async () => { } });
 const lastfm = fakeLastfm();
 before(() => lastfm.start());
 after(() => lastfm.stop());
@@ -78,7 +78,7 @@ for (const [name, header, expected] of retryAfterCases) {
     test(`sends Retry-After ${expected} when Last.fm's value ${name}`, async () => {
         const headers = header === undefined ? {} : { "Retry-After": header };
         lastfm.reply(429, "", headers);
-        const response = await handler({httpMethod: "GET"});
+        const response = await handler({ httpMethod: "GET" });
         assert.strictEqual(response.headers["Retry-After"], expected);
         assert.strictEqual(response.headers["Access-Control-Expose-Headers"], "Retry-After");
     });
@@ -92,7 +92,7 @@ const otherErrors = [
 for (const [name, status, body] of otherErrors) {
     test(`returns 502 on ${name}`, async () => {
         lastfm.reply(status, body);
-        const response = await handler({httpMethod: "GET"});
+        const response = await handler({ httpMethod: "GET" });
         assert.strictEqual(response.statusCode, 502);
         assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
         assert.deepStrictEqual(JSON.parse(response.body), { error: "Last.fm request failed" });
@@ -123,7 +123,7 @@ const invalidStructures = [
 for (const [name, data] of invalidStructures) {
     test(`returns 502 when ${name}`, async () => {
         replyWith(data);
-        const response = await handler({httpMethod: "GET"});
+        const response = await handler({ httpMethod: "GET" });
         assert.strictEqual(response.statusCode, 502);
         assert.deepStrictEqual(JSON.parse(response.body), { error: "Invalid response from Last.fm" });
     });
@@ -131,14 +131,14 @@ for (const [name, data] of invalidStructures) {
 
 test("returns 200 with no track for an empty history", async () => {
     replyWith({ recenttracks: { track: [] } });
-    const response = await handler({httpMethod: "GET"});
+    const response = await handler({ httpMethod: "GET" });
     assert.strictEqual(response.statusCode, 200);
     assert.strictEqual(JSON.parse(response.body).playing, false);
 });
 
 test("accepts a lone track sent as an object", async () => {
     replyWith({ recenttracks: { track: fullTrack } });
-    const response = await handler({httpMethod: "GET"});
+    const response = await handler({ httpMethod: "GET" });
     assert.strictEqual(response.statusCode, 200);
     assert.strictEqual(JSON.parse(response.body).track?.name, "Song");
 });
@@ -152,7 +152,7 @@ const missingOptional = [
 for (const [name, fields] of missingOptional) {
     test(`returns empty strings when optional fields ${name}`, async () => {
         replyWith({ recenttracks: { track: [{ ...fullTrack, ...fields }] } });
-        const response = await handler({httpMethod: "GET"});
+        const response = await handler({ httpMethod: "GET" });
         assert.strictEqual(response.statusCode, 200);
         assert.deepStrictEqual(JSON.parse(response.body).track, {
             name: "Song", artist: "Artist", album: "", image: "", url: ""
@@ -176,7 +176,7 @@ for (const [name, status, body] of logCases) {
             t.mock.method(console, method, (...args) => logged.push(JSON.stringify(args)));
         }
         lastfm.reply(status, body);
-        await handler({httpMethod: "GET"});
+        await handler({ httpMethod: "GET" });
         assert.doesNotMatch(logged.join("\n"), /SECRET/);
     });
 }
