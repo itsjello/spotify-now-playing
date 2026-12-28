@@ -144,3 +144,20 @@ test("accepts a lone track sent as an object", async () => {
     assert.strictEqual(response.statusCode, 200);
     assert.strictEqual(JSON.parse(response.body).track?.name, "Song");
 });
+
+const missingOptional = [
+    ["are missing", { album: undefined, image: undefined, url: undefined }],
+    ["are null", { album: null, image: null, url: null }],
+    ["have no text", { album: {}, image: [null, { size: "small" }], url: undefined }],
+];
+
+for (const [name, fields] of missingOptional) {
+    test(`returns empty strings when optional fields ${name}`, async () => {
+        fakeLastfm({ recenttracks: { track: [{ ...fullTrack, ...fields }] } });
+        const response = await handler({httpMethod: "GET"});
+        assert.strictEqual(response.statusCode, 200);
+        assert.deepStrictEqual(JSON.parse(response.body).track, {
+            name: "Song", artist: "Artist", album: "", image: "", url: ""
+        });
+    });
+}

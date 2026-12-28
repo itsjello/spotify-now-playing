@@ -92,14 +92,18 @@ exports.handler = async function (event) {
     console.log("Track:", track);
     const isPlaying = track["@attr"]?.nowplaying === "true";
     console.log("Is playing:", isPlaying);
+    const smallImage = Array.isArray(track.image)
+        ? track.image.find(image => image?.size === "small")
+        : undefined;
+
     return jsonResponse(200, {
         playing: isPlaying,
         track: {
             name: track.name,
             artist: track.artist["#text"],
-            album: track.album["#text"],
-            image: track.image.find(image => image.size === "small")?.["#text"],
-            url: track.url
+            album: track.album?.["#text"] || "",
+            image: smallImage?.["#text"] || "",
+            url: track.url || ""
         }
     });
 }
