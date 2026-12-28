@@ -4,12 +4,15 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "netlify-cli": "^5.3.1"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
   }
 }
