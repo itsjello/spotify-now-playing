@@ -29,11 +29,13 @@ exports.handler = async function (event) {
     }
 
     let recentlyPlayed;
+    let body;
     try {
         recentlyPlayed = await fetch(
             `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`,
             { signal: AbortSignal.timeout(TIMEOUT_MS) }
         );
+        body = await recentlyPlayed.text();
     } catch (err) {
         console.error("Last.fm request failed", err.name, err.cause?.code);
         if (err.name === "TimeoutError") {
@@ -43,14 +45,13 @@ exports.handler = async function (event) {
     }
 
     if (!recentlyPlayed.ok) {
-        const errorMessage = await recentlyPlayed.text();
-        console.error("Last.fm error:", errorMessage);
+        console.error("Last.fm error:", body);
         return jsonResponse(recentlyPlayed.status, {
             "error": "Last.fm request failed"
         });
     }
 
-    const data = await recentlyPlayed.json();
+    const data = JSON.parse(body);
     const track = data.recenttracks?.track?.[0]
     console.log("Data:", data.recenttracks);
     if (!track) {
