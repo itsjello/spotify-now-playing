@@ -27,10 +27,15 @@ exports.handler = async function (event) {
         }
     }
 
-
-    const recentlyPlayed = await fetch(
-        `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`
-    );
+    let recentlyPlayed;
+    try {
+        recentlyPlayed = await fetch(
+            `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`
+        );
+    } catch (err) {
+        console.error("Last.fm request failed", err.name, err.cause?.code);
+        return jsonResponse(502, { error: "Last.fm request failed" });
+    }
 
     if (!recentlyPlayed.ok) {
         const errorMessage = await recentlyPlayed.text();
