@@ -39,3 +39,30 @@ test("returns 504 when reading the body times out", async () => {
     assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
     assert.deepStrictEqual(JSON.parse(response.body), { error: "Last.fm request timed out" });
 });
+
+test("returns 502 when the body is not valid JSON", async () => {
+    global.fetch = async () => ({
+        ok: true,
+        status: 200,
+        text: async () => "<html>Oops</html>"
+    });
+    const response = await handler({ httpMethod: "GET" });
+    assert.strictEqual(response.statusCode, 502);
+    assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
+    assert.deepStrictEqual(JSON.parse(response.body), { error: "Invalid response from Last.fm" });
+});
+
+const rateLimits = [
+    ["HTTP 429", 429, "<html>Too many requests</html>"],
+    ["error code 29 in a 200 response", 200, '{"error":29,"message":"Rate limit exceeded"}'],
+];
+
+for (const [name, status, body] of rateLimits) {
+    test(`returns 503 on ${name}`, async () => {
+        global.fetch = async () => new Response(body, { status });
+        const response = await handler({ httpMethod: "GET" });
+        assert.strictEqual(response.statusCode, 503);
+        assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
+        assert.deepStrictEqual(JSON.parse(response.body), { error: "Try again later" });
+    });
+}

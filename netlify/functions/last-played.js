@@ -24,7 +24,7 @@ exports.handler = async function (event) {
                 "Content-Type": "application/json",
                 ...corsHeaders
             },
-            body: JSON.stringify({ok: false, message: "Missing Last.fm credentials" })
+            body: JSON.stringify({ ok: false, message: "Missing Last.fm credentials" })
         }
     }
 
@@ -44,6 +44,19 @@ exports.handler = async function (event) {
         return jsonResponse(502, { error: "Last.fm request failed" });
     }
 
+    let data;
+    try {
+        data = JSON.parse(body);
+    } catch (err) {
+        // data stays undefined. The status is checked first.
+    }
+
+    // Last.fm can report a rate limit in the body of a 200 response.
+    if (recentlyPlayed.status === 429 || data?.error === 29) {
+        console.error("Last.fm rate limit:", body);
+        return jsonResponse(503, { error: "Try again later" });
+    }
+
     if (!recentlyPlayed.ok) {
         console.error("Last.fm error:", body);
         return jsonResponse(recentlyPlayed.status, {
@@ -51,7 +64,11 @@ exports.handler = async function (event) {
         });
     }
 
-    const data = JSON.parse(body);
+    if (data === undefined) {
+        console.error("Last.fm returned invalid JSON:", body);
+        return jsonResponse(502, { error: "Invalid response from Last.fm" });
+    }
+
     const track = data.recenttracks?.track?.[0]
     console.log("Data:", data.recenttracks);
     if (!track) {
