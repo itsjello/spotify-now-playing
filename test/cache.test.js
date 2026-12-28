@@ -72,6 +72,14 @@ test("does not call Last.fm again straight after a failure", async () => {
     assert.strictEqual(lastfm.calls, 1);
 });
 
+test("sends the time left in Retry-After during the back-off", async (t) => {
+    lastfm.reply(429, "", { "Retry-After": "300" });
+    assert.strictEqual((await get()).headers["Retry-After"], "300");
+    t.mock.timers.tick(290_000);
+    assert.strictEqual((await get()).headers["Retry-After"], "10");
+    assert.strictEqual(lastfm.calls, 1);
+});
+
 test("encodes the username in the request", async (t) => {
     const original = process.env.LASTFM_USER;
     process.env.LASTFM_USER = "a&limit=50#+";

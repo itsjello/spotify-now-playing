@@ -74,7 +74,13 @@ async function fallback(event) {
         return { statusCode: 200, ...answer(body, fetchedAt, true, lastFailure.retryAt - Date.now()) };
     }
 
-    return lastFailure.response;
+    const { response } = lastFailure;
+    if (!response.headers["Retry-After"]) {
+        return response;
+    }
+    // Send the time left to wait, not the wait first announced.
+    const secondsLeft = Math.max(1, Math.ceil((lastFailure.retryAt - Date.now()) / 1000));
+    return { ...response, headers: { ...response.headers, "Retry-After": String(secondsLeft) } };
 }
 
 async function refresh(event, fetchLatest) {

@@ -11,7 +11,7 @@ JSON responses include the current site's CORS headers.
 | Track found | `200` with `playing` and `track`. | Same, plus `stale` and `fetchedAt`. |
 | Missing optional fields (album, image, URL) | Missing `album` or `image` crashed; missing `url` was left out. | `200` with empty strings for those fields. |
 | Valid empty history | `200`, `playing: false`, no track. | Same, plus `stale` and `fetchedAt`. |
-| Rate limit (HTTP `429` or Last.fm code `29`) | Forwarded `429`; code `29` in a `200` said no tracks were found. | `503` with `Retry-After`, exposed via `Access-Control-Expose-Headers`. Values are clamped to 30–300 seconds; 60 if Last.fm provides none or an invalid value. |
+| Rate limit (HTTP `429` or Last.fm code `29`) | Forwarded `429`; code `29` in a `200` said no tracks were found. | `503` with `Retry-After`, exposed via `Access-Control-Expose-Headers`. The first wait is clamped to 30–300 seconds (60 if Last.fm provides none or an invalid value); later responses during that wait report the time remaining. |
 | Request or body hangs | No timeout; waited until it failed or the platform stopped the function. | `504` after 3 seconds, generic error. |
 | Network failure | Crash. | `502`, generic error. |
 | Other HTTP errors, including an invalid API key | Forwarded Last.fm's status, such as `403`. | `502`, generic error. |
