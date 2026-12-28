@@ -92,12 +92,12 @@ async function refresh(event, fetchLatest) {
     }
 
     lastFailure = undefined;
-    lastGood = { body: JSON.parse(response.body), fetchedAt: Date.now() };
+    lastGood = { body: response.body, fetchedAt: Date.now() };
     await save(event, lastGood);
     return { statusCode: 200, ...answer(lastGood.body, lastGood.fetchedAt, false, FRESH_MS) };
 }
 
-// Resolves to either a finished error response or { statusCode, body, headers }.
+// Resolves to { statusCode, body, headers }.
 function cached(event, fetchLatest) {
     const age = lastGood ? Date.now() - lastGood.fetchedAt : Infinity;
     if (!lastFailure && age < FRESH_MS) {

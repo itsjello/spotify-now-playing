@@ -22,22 +22,12 @@ exports.handler = async function (event) {
     const lastfmUser = process.env.LASTFM_USER;
 
     if (!lastfmKey || !lastfmUser) {
-        return {
-            statusCode: 500,
-            headers: {
-                "Content-Type": "application/json",
-                ...corsHeaders
-            },
-            body: JSON.stringify({ ok: false, message: "Missing Last.fm credentials" })
-        }
+        return jsonResponse(500, { ok: false, message: "Missing Last.fm credentials" });
     }
 
     const result = await cached(event, () => fetchLatest(lastfmKey, lastfmUser));
-    // Successful answers still need their headers and JSON encoding.
-    return typeof result.body === "string"
-        ? result
-        : jsonResponse(result.statusCode, result.body, result.headers);
-}
+    return jsonResponse(result.statusCode, result.body, result.headers);
+};
 
 async function fetchLatest(lastfmKey, lastfmUser) {
     let recentlyPlayed;
@@ -51,9 +41,9 @@ async function fetchLatest(lastfmKey, lastfmUser) {
     } catch (err) {
         console.error("Last.fm request failed", err.name, err.cause?.code);
         if (err.name === "TimeoutError") {
-            return jsonResponse(504, { error: "Last.fm request timed out" });
+            return reply(504, { error: "Last.fm request timed out" });
         }
-        return jsonResponse(502, { error: "Last.fm request failed" });
+        return reply(502, { error: "Last.fm request failed" });
     }
 
     let data;
@@ -66,7 +56,7 @@ async function fetchLatest(lastfmKey, lastfmUser) {
     // Last.fm can report a rate limit in the body of a 200 response.
     if (recentlyPlayed.status === 429 || data?.error === 29) {
         console.error("Last.fm rate limit:", recentlyPlayed.status, data?.error === 29 ? 29 : undefined);
-        return jsonResponse(503, { error: "Try again later" }, {
+        return reply(503, { error: "Try again later" }, {
             "Retry-After": String(retryAfterSeconds(recentlyPlayed.headers.get("Retry-After"))),
             "Access-Control-Expose-Headers": "Retry-After"
         });
@@ -76,12 +66,12 @@ async function fetchLatest(lastfmKey, lastfmUser) {
         // Log only the numeric code. The body could contain anything.
         const code = Number.isInteger(data?.error) ? data.error : undefined;
         console.error("Last.fm error:", recentlyPlayed.status, code);
-        return jsonResponse(502, { error: "Last.fm request failed" });
+        return reply(502, { error: "Last.fm request failed" });
     }
 
     if (data === undefined) {
         console.error("Last.fm returned invalid JSON:", recentlyPlayed.status);
-        return jsonResponse(502, { error: "Invalid response from Last.fm" });
+        return reply(502, { error: "Invalid response from Last.fm" });
     }
 
     const tracks = data?.recenttracks?.track;
@@ -92,7 +82,7 @@ async function fetchLatest(lastfmKey, lastfmUser) {
     // A lone track may arrive as an object instead of an array.
     const [track] = [].concat(tracks);
     if (track === undefined) {
-        return jsonResponse(200, {
+        return reply(200, {
             playing: false,
             message: "No recently played tracks found"
         });
@@ -107,7 +97,7 @@ async function fetchLatest(lastfmKey, lastfmUser) {
         ? track.image.find(image => image?.size === "small")
         : undefined;
 
-    return jsonResponse(200, {
+    return reply(200, {
         playing: isPlaying,
         track: {
             name: track.name,
@@ -119,11 +109,9 @@ async function fetchLatest(lastfmKey, lastfmUser) {
     });
 }
 
-
-
 function invalidResponse(reason) {
     console.error("Invalid Last.fm response:", reason);
-    return jsonResponse(502, { error: "Invalid response from Last.fm" });
+    return reply(502, { error: "Invalid response from Last.fm" });
 }
 
 // Retry-After is either a number of seconds or an HTTP date.
@@ -141,6 +129,11 @@ function retryAfterSeconds(header) {
     return Math.min(300, Math.max(30, seconds));
 }
 
+// A result before it is turned into an HTTP response.
+function reply(statusCode, body, headers = {}) {
+    return { statusCode, body, headers };
+}
+
 function jsonResponse(statusCode, body, extraHeaders = {}) {
     return {
         statusCode,
@@ -150,5 +143,5 @@ function jsonResponse(statusCode, body, extraHeaders = {}) {
             ...extraHeaders
         },
         body: JSON.stringify(body)
-    }
+    };
 }
