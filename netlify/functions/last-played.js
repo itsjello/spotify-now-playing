@@ -60,11 +60,9 @@ exports.handler = async function (event) {
         });
     }
 
-    if (!recentlyPlayed.ok) {
-        console.error("Last.fm error:", body);
-        return jsonResponse(recentlyPlayed.status, {
-            "error": "Last.fm request failed"
-        });
+    if (!recentlyPlayed.ok || data?.error !== undefined) {
+        console.error("Last.fm error:", recentlyPlayed.status, body);
+        return jsonResponse(502, { error: "Last.fm request failed" });
     }
 
     if (data === undefined) {

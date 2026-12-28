@@ -85,3 +85,18 @@ for (const [name, header, expected] of retryAfterCases) {
         assert.strictEqual(response.headers["Access-Control-Expose-Headers"], "Retry-After");
     });
 }
+
+const otherErrors = [
+    ["HTTP 403 for an invalid API key", 403, '{"error":10,"message":"Invalid API key"}'],
+    ["an error code in a 200 response", 200, '{"error":8,"message":"Operation failed"}'],
+];
+
+for (const [name, status, body] of otherErrors) {
+    test(`returns 502 on ${name}`, async () => {
+        global.fetch = async () => new Response(body, { status });
+        const response = await handler({httpMethod: "GET"});
+        assert.strictEqual(response.statusCode, 502);
+        assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
+        assert.deepStrictEqual(JSON.parse(response.body), { error: "Last.fm request failed" });
+    });
+}
