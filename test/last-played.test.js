@@ -161,3 +161,24 @@ for (const [name, fields] of missingOptional) {
         });
     });
 }
+
+const logCases = [
+    ["a successful request", 200, JSON.stringify({ recenttracks: { track: [{ ...fullTrack, name: "SECRET" }] } })],
+    ["a rate limit", 429, "SECRET"],
+    ["an HTTP error", 403, '{"error":10,"message":"SECRET"}'],
+    ["a text error code", 200, '{"error":"SECRET"}'],
+    ["invalid JSON", 200, "SECRET"],
+    ["an invalid structure", 200, '{"other":"SECRET"}'],
+];
+
+for (const [name, status, body] of logCases) {
+    test(`does not log response contents on ${name}`, async (t) => {
+        const logged = [];
+        for (const method of ["log", "error"]) {
+            t.mock.method(console, method, (...args) => logged.push(JSON.stringify(args)));
+        }
+        global.fetch = async () => new Response(body, { status });
+        await handler({httpMethod: "GET"});
+        assert.doesNotMatch(logged.join("\n"), /SECRET/);
+    });
+}

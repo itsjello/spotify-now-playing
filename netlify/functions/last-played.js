@@ -53,7 +53,7 @@ exports.handler = async function (event) {
 
     // Last.fm can report a rate limit in the body of a 200 response.
     if (recentlyPlayed.status === 429 || data?.error === 29) {
-        console.error("Last.fm rate limit:", body);
+        console.error("Last.fm rate limit:", recentlyPlayed.status, data?.error === 29 ? 29 : undefined);
         return jsonResponse(503, { error: "Try again later" }, {
             "Retry-After": String(retryAfterSeconds(recentlyPlayed.headers.get("Retry-After"))),
             "Access-Control-Expose-Headers": "Retry-After"
@@ -61,23 +61,24 @@ exports.handler = async function (event) {
     }
 
     if (!recentlyPlayed.ok || data?.error !== undefined) {
-        console.error("Last.fm error:", recentlyPlayed.status, body);
+        // Log only the numeric code. The body could contain anything.
+        const code = Number.isInteger(data?.error) ? data.error : undefined;
+        console.error("Last.fm error:", recentlyPlayed.status, code);
         return jsonResponse(502, { error: "Last.fm request failed" });
     }
 
     if (data === undefined) {
-        console.error("Last.fm returned invalid JSON:", body);
+        console.error("Last.fm returned invalid JSON:", recentlyPlayed.status);
         return jsonResponse(502, { error: "Invalid response from Last.fm" });
     }
 
     const tracks = data?.recenttracks?.track;
     if (typeof tracks !== "object" || tracks === null) {
-        return invalidResponse(body);
+        return invalidResponse("recenttracks.track missing");
     }
 
     // A lone track may arrive as an object instead of an array.
     const [track] = [].concat(tracks);
-    console.log("Data:", data.recenttracks);
     if (track === undefined) {
         return jsonResponse(200, {
             playing: false,
@@ -86,12 +87,10 @@ exports.handler = async function (event) {
     }
 
     if (!track?.name || !track.artist?.["#text"]) {
-        return invalidResponse(body);
+        return invalidResponse("track has no name or artist");
     }
 
-    console.log("Track:", track);
     const isPlaying = track["@attr"]?.nowplaying === "true";
-    console.log("Is playing:", isPlaying);
     const smallImage = Array.isArray(track.image)
         ? track.image.find(image => image?.size === "small")
         : undefined;
@@ -110,8 +109,8 @@ exports.handler = async function (event) {
 
 
 
-function invalidResponse(body) {
-    console.error("Invalid Last.fm response:", body);
+function invalidResponse(reason) {
+    console.error("Invalid Last.fm response:", reason);
     return jsonResponse(502, { error: "Invalid response from Last.fm" });
 }
 
