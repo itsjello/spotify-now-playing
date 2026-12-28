@@ -18,3 +18,11 @@ test("returns 502 on fetch failure", async () => {
     assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
     assert.deepStrictEqual(JSON.parse(response.body), { error: "Last.fm request failed" });
 });
+
+test("returns 504 on timeout", async () => {
+    global.fetch = async () => { throw new DOMException("timed out", "TimeoutError"); };
+    const response = await handler({httpMethod: "GET"});
+    assert.strictEqual(response.statusCode, 504);
+    assert.strictEqual(response.headers["Access-Control-Allow-Origin"], "https://itsjello.github.io");
+    assert.deepStrictEqual(JSON.parse(response.body), { error: "Last.fm request timed out" });
+});

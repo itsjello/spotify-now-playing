@@ -3,6 +3,7 @@ const corsHeaders = {
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Methods": "GET, OPTIONS"
 };
+const TIMEOUT_MS = 3000;
 
 exports.handler = async function (event) {
     if (event.httpMethod === "OPTIONS") {
@@ -30,10 +31,14 @@ exports.handler = async function (event) {
     let recentlyPlayed;
     try {
         recentlyPlayed = await fetch(
-            `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`
+            `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${lastfmUser}&api_key=${lastfmKey}&format=json&limit=1`,
+            { signal: AbortSignal.timeout(TIMEOUT_MS) }
         );
     } catch (err) {
         console.error("Last.fm request failed", err.name, err.cause?.code);
+        if (err.name === "TimeoutError") {
+            return jsonResponse(504, { error: "Last.fm request timed out" });
+        }
         return jsonResponse(502, { error: "Last.fm request failed" });
     }
 
