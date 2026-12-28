@@ -100,3 +100,47 @@ for (const [name, status, body] of otherErrors) {
         assert.deepStrictEqual(JSON.parse(response.body), { error: "Last.fm request failed" });
     });
 }
+
+const fullTrack = {
+    name: "Song",
+    artist: { "#text": "Artist" },
+    album: { "#text": "Album" },
+    image: [{ size: "small", "#text": "https://example.com/a.png" }],
+    url: "https://example.com/song",
+};
+
+function fakeLastfm(data) {
+    global.fetch = async () => new Response(JSON.stringify(data), { status: 200 });
+}
+
+const invalidStructures = [
+    ["the body is null", null],
+    ["recenttracks is missing", {}],
+    ["track is missing", { recenttracks: {} }],
+    ["the track is null", { recenttracks: { track: [null] } }],
+    ["the track has no name", { recenttracks: { track: [{ ...fullTrack, name: undefined }] } }],
+    ["the track has no artist", { recenttracks: { track: [{ ...fullTrack, artist: undefined }] } }],
+];
+
+for (const [name, data] of invalidStructures) {
+    test(`returns 502 when ${name}`, async () => {
+        fakeLastfm(data);
+        const response = await handler({httpMethod: "GET"});
+        assert.strictEqual(response.statusCode, 502);
+        assert.deepStrictEqual(JSON.parse(response.body), { error: "Invalid response from Last.fm" });
+    });
+}
+
+test("returns 200 with no track for an empty history", async () => {
+    fakeLastfm({ recenttracks: { track: [] } });
+    const response = await handler({httpMethod: "GET"});
+    assert.strictEqual(response.statusCode, 200);
+    assert.strictEqual(JSON.parse(response.body).playing, false);
+});
+
+test("accepts a lone track sent as an object", async () => {
+    fakeLastfm({ recenttracks: { track: fullTrack } });
+    const response = await handler({httpMethod: "GET"});
+    assert.strictEqual(response.statusCode, 200);
+    assert.strictEqual(JSON.parse(response.body).track?.name, "Song");
+});

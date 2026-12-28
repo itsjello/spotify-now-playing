@@ -70,13 +70,23 @@ exports.handler = async function (event) {
         return jsonResponse(502, { error: "Invalid response from Last.fm" });
     }
 
-    const track = data.recenttracks?.track?.[0]
+    const tracks = data?.recenttracks?.track;
+    if (typeof tracks !== "object" || tracks === null) {
+        return invalidResponse(body);
+    }
+
+    // A lone track may arrive as an object instead of an array.
+    const [track] = [].concat(tracks);
     console.log("Data:", data.recenttracks);
-    if (!track) {
+    if (track === undefined) {
         return jsonResponse(200, {
             playing: false,
             message: "No recently played tracks found"
         });
+    }
+
+    if (!track?.name || !track.artist?.["#text"]) {
+        return invalidResponse(body);
     }
 
     console.log("Track:", track);
@@ -95,6 +105,11 @@ exports.handler = async function (event) {
 }
 
 
+
+function invalidResponse(body) {
+    console.error("Invalid Last.fm response:", body);
+    return jsonResponse(502, { error: "Invalid response from Last.fm" });
+}
 
 // Retry-After is either a number of seconds or an HTTP date.
 function retryAfterSeconds(header) {
